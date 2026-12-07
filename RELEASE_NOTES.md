@@ -16,6 +16,14 @@
 
 Registro histórico de cambios y versiones del proyecto.
 
+## [1.3.1] — 2026-12-06
+
+Luna Fetch 1.3.1 optimiza la experiencia móvil y el rendimiento general de la interfaz multiplataforma, reorganizando la navegación en teléfonos, acelerando la apertura del historial e incorporando los estilos visuales Aurora y Clásico.
+
+- **Navegación móvil y diseño compacto**: En pantallas de teléfono, la barra inferior se reduce a tres destinos principales (Descargas, Cola e Historial) y traslada Ajustes, Synapse y Acerca de a un menú superior derecho de tres puntos con soporte del botón atrás nativo. Las tarjetas de Cola, Historial y Acerca de adaptan sus cabeceras, botones y paginación a anchos estrechos.
+- **Historial instantáneo sin bloqueos**: La comprobación de disponibilidad de archivos locales deja de ejecutarse de forma síncrona sobre el hilo principal y pasa a resolverse en paralelo en segundo plano con caché por sesión y consultas ligeras de metadatos SAF en Android.
+- **Temas Aurora/Clásico y mejoras de escritorio**: Se agrega el selector de tema Aurora y Clásico en Ajustes, se protege la restauración de posición y tamaño mínimo de la ventana en escritorio, se distinguen los avisos de actualización entre compilaciones de desarrollo y públicas, y se renueva la pantalla de aplicaciones abiertas en el instalador de Windows.
+
 ## [1.3.0] — 2026-11-08
 
 Luna Fetch 1.3.0 introduce una renovación profunda en su experiencia visual y operativa, combinando un nuevo sistema de navegación adaptable, ajustes integrados en pantalla completa, un instalador nativo para Windows ligero y moderno, e integración con Suno AI para importación por lotes de canciones y playlists completas.

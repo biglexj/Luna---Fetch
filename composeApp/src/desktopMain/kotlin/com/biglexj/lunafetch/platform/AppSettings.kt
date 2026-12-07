@@ -49,14 +49,17 @@ class AppSettings internal constructor(
         get() = prefs.getBoolean("showNotifications", true)
         set(v) = prefs.putBoolean("showNotifications", v)
 
-    /** Window dimensions, position and maximized state persistence (desktop_app_standards.md Rule 5). */
+    /** Window dimensions, position and maximized state persistence (Core window-state.md). */
+    fun hasSavedWindowBounds(): Boolean =
+        prefs.get("windowWidth", null) != null && prefs.get("windowHeight", null) != null
+
     var windowWidth: Int
-        get() = prefs.getInt("windowWidth", 1040)
-        set(v) = prefs.putInt("windowWidth", v.coerceAtLeast(600))
+        get() = prefs.getInt("windowWidth", 1080)
+        set(v) = prefs.putInt("windowWidth", v.coerceAtLeast(480))
 
     var windowHeight: Int
-        get() = prefs.getInt("windowHeight", 780)
-        set(v) = prefs.putInt("windowHeight", v.coerceAtLeast(400))
+        get() = prefs.getInt("windowHeight", 720)
+        set(v) = prefs.putInt("windowHeight", v.coerceAtLeast(520))
 
     var windowIsMaximized: Boolean
         get() = prefs.getBoolean("windowIsMaximized", false)

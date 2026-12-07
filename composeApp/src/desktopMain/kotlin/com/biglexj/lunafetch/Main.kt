@@ -63,22 +63,88 @@ fun main(args: Array<String>) {
 
         val icon = painterResource(Res.drawable.luna_fetch_icon)
 
-        // ── Window State Persistence (desktop_app_standards.md Rule 5) ────────
-        val initialPlacement = if (appSettings.windowIsMaximized) WindowPlacement.Maximized else WindowPlacement.Floating
-        val initialPosition = run {
-            val px = appSettings.windowPositionX
-            val py = appSettings.windowPositionY
-            if (px != null && py != null && px > 0 && py > 0) {
-                WindowPosition(px.dp, py.dp)
+        // ── Window State Persistence (Core window-state.md) ────────
+        val screenInfos = remember {
+            runCatching {
+                val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+                val toolkit = java.awt.Toolkit.getDefaultToolkit()
+                ge.screenDevices.map { dev ->
+                    val gc = dev.defaultConfiguration
+                    val b = gc.bounds
+                    val insets = toolkit.getScreenInsets(gc)
+                    val work = java.awt.Rectangle(
+                        b.x + insets.left,
+                        b.y + insets.top,
+                        (b.width - insets.left - insets.right).coerceAtLeast(1),
+                        (b.height - insets.top - insets.bottom).coerceAtLeast(1),
+                    )
+                    b to work
+                }
+            }.getOrDefault(emptyList())
+        }
+        val (defaultW, defaultH) = remember(screenInfos) {
+            val primary = runCatching {
+                val gc = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+                    .defaultScreenDevice.defaultConfiguration
+                val b = gc.bounds
+                val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc)
+                val workW = (b.width - insets.left - insets.right).coerceAtLeast(1)
+                val workH = (b.height - insets.top - insets.bottom).coerceAtLeast(1)
+                intArrayOf(b.width, b.height, workW, workH)
+            }.getOrNull()
+            if (primary == null) {
+                1080 to 720
             } else {
-                WindowPosition(androidx.compose.ui.Alignment.Center)
+                val sw = primary[0].toDouble()
+                val sh = primary[1].toDouble()
+                val aw = primary[2].toDouble()
+                val ah = primary[3].toDouble()
+                val refH = if (sw >= sh) sh * 2.0 / 3.0 else minOf(sw, sh) * 2.0 / 3.0
+                val minH32 = maxOf(520.0, 480.0 * 2.0 / 3.0)
+                val maxH32 = minOf(ah, aw * 2.0 / 3.0)
+                if (minH32 <= maxH32) {
+                    val h = kotlin.math.round(refH.coerceIn(minH32, maxH32)).toInt().coerceIn(520, aw.toInt().coerceAtLeast(520)).coerceAtMost(ah.toInt().coerceAtLeast(1))
+                    val w = kotlin.math.round(h * 1.5).toInt().coerceIn(480, aw.toInt().coerceAtLeast(480))
+                    w to h
+                } else {
+                    val w = kotlin.math.round((refH * 1.5).coerceIn(minOf(480.0, aw), aw)).toInt()
+                    val h = kotlin.math.round(refH.coerceIn(minOf(520.0, ah), ah)).toInt()
+                    w to h
+                }
             }
         }
+        val (safeW, safeH, safePos) = remember(screenInfos, defaultW, defaultH) {
+            if (!appSettings.hasSavedWindowBounds()) {
+                Triple(defaultW, defaultH, WindowPosition(androidx.compose.ui.Alignment.Center))
+            } else {
+                val w = appSettings.windowWidth.coerceIn(480, 3840)
+                val h = appSettings.windowHeight.coerceIn(520, 2160)
+                val px = appSettings.windowPositionX
+                val py = appSettings.windowPositionY
+                if (px != null && py != null) {
+                    val rect = java.awt.Rectangle(px, py, w, h)
+                    val targetScreen = screenInfos.firstOrNull { (scr, _) ->
+                        val inter = scr.intersection(rect)
+                        !inter.isEmpty && inter.width >= 120 && inter.height >= 80 && py >= scr.y
+                    }?.first
+                    if (targetScreen != null) {
+                        val clampedW = w.coerceAtMost(targetScreen.width).coerceAtLeast(480)
+                        val clampedH = h.coerceAtMost(targetScreen.height).coerceAtLeast(520)
+                        Triple(clampedW, clampedH, WindowPosition(px.dp, py.dp))
+                    } else {
+                        Triple(defaultW, defaultH, WindowPosition(androidx.compose.ui.Alignment.Center))
+                    }
+                } else {
+                    Triple(w, h, WindowPosition(androidx.compose.ui.Alignment.Center))
+                }
+            }
+        }
+        val initialPlacement = if (appSettings.windowIsMaximized) WindowPlacement.Maximized else WindowPlacement.Floating
         val windowState = rememberWindowState(
             placement = initialPlacement,
-            position = initialPosition,
-            width = appSettings.windowWidth.dp,
-            height = appSettings.windowHeight.dp,
+            position = safePos,
+            width = safeW.dp,
+            height = safeH.dp,
         )
 
         fun saveWindowState() {
@@ -206,6 +272,9 @@ fun main(args: Array<String>) {
             state = windowState,
             visible = isVisible,
         ) {
+            LaunchedEffect(Unit) {
+                window.minimumSize = java.awt.Dimension(480, 520)
+            }
             LunaFetchApp(
                 platform = bindings,
                 presenter = presenter,

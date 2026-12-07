@@ -1,24 +1,24 @@
-# 🚀 Luna Fetch v1.3.0 — Rediseño de Navegación, Ajustes Integrados y Suno AI
+# 🚀 Luna Fetch v1.3.1 — Experiencia Móvil Renovada, Historial Instantáneo y Temas Aurora/Clásico
 
-Luna Fetch 1.3.0 renueva por completo la experiencia visual y funcional en escritorio y móvil, introduciendo una barra lateral de navegación adaptable inspirada en Material 3 Expressive, un panel de Ajustes integrado en pantalla completa, un instalador nativo para Windows ligero y sin elevación, e integración avanzada con Suno AI para la importación por lotes de canciones y playlists con metadatos reales.
+Luna Fetch 1.3.1 pule la experiencia en teléfonos Android y escritorio con una navegación móvil más limpia, carga instantánea del historial, selector de temas **Aurora** y **Clásico**, mejoras en el instalador de Windows y verificación más precisa de actualizaciones.
 
 ---
 
 ### Novedades destacadas
 
-- **Navegación adaptable y panel de Ajustes integrado**: Nueva barra lateral (NavigationRail) que centraliza Descargas e Historial y ancla Ajustes. Se sustituyen los diálogos flotantes por una pantalla completa con pestañas temáticas (General con selector visual de tema, Sincronización Synapse y Acerca de / Actualizaciones), mejorando la legibilidad y el aprovechamiento de la pantalla.
-- **Instalador de Windows modernizado (Inno Setup)**: Empaquetado nativo rápido con Biglex Modern UI 2.0. Instalación directa por usuario en `%LOCALAPPDATA%\Programs\LunaFetch` sin solicitar permisos de administrador, con soporte automático para temas claro y oscuro, esquinas redondeadas en Windows 11 y actualización limpia en el mismo directorio.
-- **Integración con Suno AI y extracción de alta fidelidad**: Captura de canciones y playlists de Suno AI desde la extensión de navegador en un solo clic. El extractor nativo procesa las cookies de sesión para obtener título, artista, estilo, carátula incrustada y letra sincronizada, indicando de forma explícita las pistas instrumentales.
-- **Organización automática por tipo de medio**: Cada descarga se clasifica automáticamente en las carpetas estándar «Música» o «Videos» dentro de tu directorio de destino, tanto en Windows como en Android.
-- **Conexión robusta con la extensión de navegador**: El servidor local resuelve de forma precisa la longitud de peticiones por bytes UTF-8, garantizando transferencias estables sin desconexiones e incorporando verificación de estado en tiempo real.
-- **Compilación multiplataforma optimizada**: Pipeline de lanzamiento independiente que genera y firma por separado el instalador de Windows y el paquete APK de Android.
+- **Navegación móvil simplificada**: La barra inferior en teléfonos se concentra en las tres pestañas esenciales (**Descargas**, **Cola** e **Historial**), mientras que **Ajustes**, **Synapse** y **Acerca de** se abren por separado desde el menú superior derecho (`⋮`) con soporte del botón atrás del sistema.
+- **Historial instantáneo**: La verificación de archivos locales ahora se ejecuta en segundo plano con caché de sesión y consultas optimizadas en Android, eliminando las pausas al abrir o paginar el historial.
+- **Temas Aurora y Clásico**: Nuevo selector de apariencia en Ajustes para alternar entre el estilo **Aurora** y **Clásico**, además de los modos sistema, claro y oscuro.
+- **Mejoras en escritorio e instalador**: Restauración segura de la ventana en pantallas múltiples, tamaño mínimo estable, mensajes diferenciados en el comprobador de actualizaciones y renovación visual de la pantalla de aplicaciones abiertas en el instalador de Windows.
+- **Interfaz más clara en pantallas estrechas**: Tarjetas adaptables en *Acerca de*, *Cola* e *Historial*, junto a un campo de enlace con texto general.
 
 ---
 
 ### Descargas e instalación
 
-- **Windows (x64)**: [LunaFetch-Windows-1.3.0.exe](https://github.com/biglexj/Luna---Fetch/releases/download/v1.3.0/LunaFetch-Windows-1.3.0.exe)
-- **Extensión de navegador (v1.4.4)**: Disponible en la carpeta `browser-extension` del repositorio (carga descomprimida en Chrome, Edge, Brave u Opera).
+- **Windows (x64)**: [LunaFetch-Windows-1.3.1.exe](https://github.com/biglexj/Luna---Fetch/releases/download/v1.3.1/LunaFetch-Windows-1.3.1.exe)
+- **Android (APK)**: [LunaFetch-Android-1.3.1.apk](https://github.com/biglexj/Luna---Fetch/releases/download/v1.3.1/LunaFetch-Android-1.3.1.apk)
+- **Extensión de navegador (v1.4.6)**: Disponible en la carpeta `browser-extension` del repositorio (carga descomprimida en Chrome, Edge, Brave u Opera).
 
 ---
 

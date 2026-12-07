@@ -29,6 +29,7 @@ data class LunaFetchState(
     val history: List<DownloadHistoryItem> = emptyList(),
     val availableUpdate: UpdateRelease? = null,
     val updateMessage: String? = null,
+    val isCheckingUpdates: Boolean = false,
     val showUpdateModal: Boolean = false,
     val isUpdateDownloading: Boolean = false,
     val updateDownloadProgress: Float = 0f,
@@ -52,7 +53,6 @@ class LunaFetchPresenter(
     val state: StateFlow<LunaFetchState> = _state.asStateFlow()
     private var operation: Job? = null
     private var updateJob: Job? = null
-    private var autoClearUpdateMessageJob: Job? = null
 
     // ── Cola de descargas ───────────────────────────────────────────────
     // Los envíos externos (extensión, Synapse, Launcher nativo) se encolan aquí
@@ -206,38 +206,110 @@ class LunaFetchPresenter(
     }
 
     fun checkForUpdates(manual: Boolean = false) {
+        if (_state.value.isCheckingUpdates) return
+        _state.update {
+            it.copy(
+                isCheckingUpdates = true,
+                updateMessage = if (manual) {
+                    UpdateChecker.formatUpdateStatus(
+                        currentVersion = AppConfig.APP_VERSION,
+                        remoteRelease = null,
+                        isChecking = true,
+                        hasChecked = false,
+                        isDevBuild = platform.isDevBuild(),
+                    )
+                } else {
+                    it.updateMessage
+                },
+            )
+        }
         scope.launch {
-            val release = platform.checkUpdate()
-            val currentVersion = AppConfig.APP_VERSION
-            if (release != null && UpdateChecker.isNewerVersion(currentVersion, release.version)) {
-                _state.update {
-                    it.copy(
-                        availableUpdate = release,
-                        showUpdateModal = manual || it.showUpdateModal,
-                        updateMessage = null,
-                        isUpdateDownloading = false,
-                        updateDownloadProgress = 0f,
-                        updateDownloadedFilePath = null,
-                        updateError = null,
+            try {
+                val release = platform.checkUpdate()
+                val currentVersion = AppConfig.APP_VERSION
+                val isDev = platform.isDevBuild()
+                if (isDev) {
+                    if (release != null) {
+                        val msg = UpdateChecker.formatUpdateStatus(
+                            currentVersion = currentVersion,
+                            remoteRelease = release,
+                            isChecking = false,
+                            hasChecked = true,
+                            isDevBuild = true,
+                        )
+                        _state.update {
+                            it.copy(
+                                isCheckingUpdates = false,
+                                availableUpdate = null,
+                                showUpdateModal = false,
+                                updateMessage = msg,
+                                toastMessage = null,
+                            )
+                        }
+                    } else if (manual) {
+                        val msg = UpdateChecker.formatUpdateStatus(
+                            currentVersion = currentVersion,
+                            remoteRelease = null,
+                            isChecking = false,
+                            hasChecked = true,
+                            isDevBuild = true,
+                        )
+                        _state.update {
+                            it.copy(
+                                isCheckingUpdates = false,
+                                availableUpdate = null,
+                                showUpdateModal = false,
+                                updateMessage = msg,
+                                toastMessage = null,
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(isCheckingUpdates = false) }
+                    }
+                } else if (release != null && UpdateChecker.isNewerVersion(currentVersion, release.version)) {
+                    val msg = UpdateChecker.formatUpdateStatus(
+                        currentVersion = currentVersion,
+                        remoteRelease = release,
+                        isChecking = false,
+                        hasChecked = true,
+                        isDevBuild = false,
                     )
-                }
-                // Propagar el release a Aurora Synapse LAN (auto_updater.md #11).
-                broadcastReleaseToAurora(release)
-            } else if (manual) {
-                autoClearUpdateMessageJob?.cancel()
-                val msg = if (release != null) "✅ ¡Estás en la última versión!" else "⚠️ No se pudo comprobar las actualizaciones."
-                _state.update {
-                    it.copy(
-                        availableUpdate = null,
-                        showUpdateModal = false,
-                        updateMessage = msg,
-                        toastMessage = null,
+                    _state.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            availableUpdate = release,
+                            showUpdateModal = manual || it.showUpdateModal,
+                            updateMessage = msg,
+                            isUpdateDownloading = false,
+                            updateDownloadProgress = 0f,
+                            updateDownloadedFilePath = null,
+                            updateError = null,
+                        )
+                    }
+                    // Propagar el release a Aurora Synapse LAN (auto_updater.md #11).
+                    broadcastReleaseToAurora(release)
+                } else if (manual) {
+                    val msg = UpdateChecker.formatUpdateStatus(
+                        currentVersion = currentVersion,
+                        remoteRelease = release,
+                        isChecking = false,
+                        hasChecked = true,
+                        isDevBuild = false,
                     )
+                    _state.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            availableUpdate = null,
+                            showUpdateModal = false,
+                            updateMessage = msg,
+                            toastMessage = null,
+                        )
+                    }
+                } else {
+                    _state.update { it.copy(isCheckingUpdates = false) }
                 }
-                autoClearUpdateMessageJob = scope.launch {
-                    kotlinx.coroutines.delay(4000L)
-                    _state.update { it.copy(updateMessage = null) }
-                }
+            } finally {
+                _state.update { it.copy(isCheckingUpdates = false) }
             }
         }
     }
@@ -284,7 +356,6 @@ class LunaFetchPresenter(
     }
 
     fun clearUpdateMessage() {
-        autoClearUpdateMessageJob?.cancel()
         _state.update { it.copy(updateMessage = null) }
     }
 

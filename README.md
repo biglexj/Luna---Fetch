@@ -1,6 +1,6 @@
-# Luna Fetch 🌙 — v1.3.0
+# Luna Fetch 🌙 — v1.3.1
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.3.0-2ec4a3)](https://github.com/biglexj/Luna---Fetch/releases/tag/v1.3.0)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.3.1-2ec4a3)](https://github.com/biglexj/Luna---Fetch/releases/tag/v1.3.1)
 [![Licencia](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 [![Plataformas](https://img.shields.io/badge/plataformas-Windows%20%7C%20Android%20%7C%20Linux-lightgrey.svg)](#plataformas)
 
@@ -85,6 +85,9 @@ node test\suno-import\run-test.mjs
 ```
 
 ## Operación con Mise (Estándar Ecosistema)
+
+- **Rama `preview`**: rama activa de desarrollo (Kotlin + Compose Multiplatform).
+- **Rama `main`**: rama de publicaciones estables.
 
 Luna Fetch implementa la interfaz universal de tareas mediante Mise:
 

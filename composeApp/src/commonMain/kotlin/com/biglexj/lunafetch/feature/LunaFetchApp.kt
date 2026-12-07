@@ -13,23 +13,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.biglexj.lunafetch.core.PlatformBackHandler
+import com.biglexj.lunafetch.core.theme.AppTheme
 import com.biglexj.lunafetch.core.theme.LunaFetchTheme
 import com.biglexj.lunafetch.core.theme.ThemeMode
 import com.biglexj.lunafetch.domain.LunaFetchPresenter
 import com.biglexj.lunafetch.domain.LunaFetchState
 import com.biglexj.lunafetch.domain.PlatformBindings
 import com.biglexj.lunafetch.feature.download.*
+import com.biglexj.lunafetch.feature.header.MobileSettingsContent
+import com.biglexj.lunafetch.feature.header.MobileSettingsPage
+import com.biglexj.lunafetch.feature.header.MobileTopBar
 import com.biglexj.lunafetch.feature.header.SettingsScreen
 import com.biglexj.lunafetch.feature.header.NavigationGlyph
 import com.biglexj.lunafetch.feature.header.LunaGlyph
 import com.biglexj.lunafetch.feature.history.HistoryCard
 import com.biglexj.lunafetch.feature.logs.DownloadErrorCard
 import com.biglexj.lunafetch.feature.logs.LogsCard
-import com.biglexj.lunafetch.feature.update.UpdateBanner
 import com.biglexj.lunafetch.feature.update.UpdateModalDialog
 
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import com.biglexj.lunafetch.domain.LocalFileState
 import com.biglexj.lunafetch.domain.QueueItemStatus
 
 private enum class AppPage(val label: String, val glyph: LunaGlyph) {
@@ -47,15 +52,17 @@ fun LunaFetchApp(
     onDismissQuickDownload: () -> Unit = {},
 ) {
     val state by presenter.state.collectAsState()
+    var appTheme by remember { mutableStateOf(AppTheme.Aurora) }
     var themeMode by remember { mutableStateOf(ThemeMode.System) }
     var page by remember { mutableStateOf(AppPage.Downloads) }
-    LunaFetchTheme(themeMode) {
+    var mobileMenuPage by remember { mutableStateOf<MobileSettingsPage?>(null) }
+    val historyFileStates = remember(platform) { mutableStateMapOf<String, LocalFileState>() }
+    LunaFetchTheme(themeMode, appTheme) {
         if (quickDownloadUrl != null) {
             LaunchedEffect(quickDownloadUrl) { presenter.setUrl(quickDownloadUrl); presenter.analyze() }
             QuickDownloadSheet(state, presenter, platform, onDismissQuickDownload)
             return@LunaFetchTheme
         }
-        LaunchedEffect(Unit) { presenter.refreshHistory() }
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(state.toastMessage) {
             state.toastMessage?.let { snackbar.showSnackbar(it); presenter.clearToast() }
@@ -63,6 +70,19 @@ fun LunaFetchApp(
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val rail = maxWidth >= 760.dp
+                val compact = !rail
+                LaunchedEffect(compact) {
+                    if (compact && page == AppPage.Settings) {
+                        page = AppPage.Downloads
+                        mobileMenuPage = MobileSettingsPage.General
+                    } else if (!compact && mobileMenuPage != null) {
+                        page = AppPage.Settings
+                        mobileMenuPage = null
+                    }
+                }
+                PlatformBackHandler(enabled = compact && mobileMenuPage != null) {
+                    mobileMenuPage = null
+                }
                 Row(Modifier.fillMaxSize()) {
                     if (rail) NavigationRail(modifier = Modifier.fillMaxHeight(),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -123,14 +143,17 @@ fun LunaFetchApp(
                             }
                         },
                         bottomBar = {
-                            if (!rail) NavigationBar {
-                                AppPage.entries.forEach { item ->
+                            if (!rail) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                                listOf(AppPage.Downloads, AppPage.Queue, AppPage.History).forEach { item ->
                                     val badgeCount = if (item == AppPage.Queue) {
                                         state.queue.count { it.status == QueueItemStatus.Pending || it.status == QueueItemStatus.Running }
                                     } else 0
                                     NavigationBarItem(
-                                        selected = page == item,
-                                        onClick = { page = item },
+                                        selected = mobileMenuPage == null && page == item,
+                                        onClick = {
+                                            mobileMenuPage = null
+                                            page = item
+                                        },
                                         icon = {
                                             if (badgeCount > 0) {
                                                 BadgedBox(badge = {
@@ -151,22 +174,75 @@ fun LunaFetchApp(
                         },
                     ) { padding ->
                         Column(Modifier.fillMaxSize().padding(padding)) {
-                            UpdateBanner(state, presenter)
-                            when (page) {
-                                AppPage.Downloads -> DownloadsScreen(state, presenter, platform, onNavigateToQueue = { page = AppPage.Queue })
-                                AppPage.Queue -> Column(
-                                    Modifier.fillMaxSize().padding(24.dp),
-                                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                                ) {
-                                    Text("Cola", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                    QueueCard(state, presenter, emptyFallback = true)
+                            if (compact) {
+                                val hasAvailableUpdate = state.availableUpdate?.takeUnless { platform.isDevBuild() } != null
+                                MobileTopBar(
+                                    title = mobileMenuPage?.title ?: page.label,
+                                    activeMenuPage = mobileMenuPage,
+                                    hasAvailableUpdate = hasAvailableUpdate,
+                                    onBack = if (mobileMenuPage != null) ({ mobileMenuPage = null }) else null,
+                                    onSelectMenuPage = { mobileMenuPage = it },
+                                )
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    val menuSection = mobileMenuPage
+                                    if (menuSection != null) {
+                                        MobileSettingsContent(
+                                            section = menuSection,
+                                            platform = platform,
+                                            presenter = presenter,
+                                            appTheme = appTheme,
+                                            onAppThemeSelected = { appTheme = it },
+                                            themeMode = themeMode,
+                                            onThemeSelected = { themeMode = it },
+                                        )
+                                    } else {
+                                        when (page) {
+                                            AppPage.Downloads, AppPage.Settings -> DownloadsScreen(
+                                                state = state,
+                                                presenter = presenter,
+                                                platform = platform,
+                                                onNavigateToQueue = { page = AppPage.Queue },
+                                                showTitle = false,
+                                            )
+                                            AppPage.Queue -> Box(
+                                                Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                                            ) {
+                                                QueueCard(state, presenter, emptyFallback = true, compact = true)
+                                            }
+                                            AppPage.History -> Box(
+                                                Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                                            ) {
+                                                HistoryCard(state, presenter, platform, compact = true, fileStateCache = historyFileStates)
+                                            }
+                                        }
+                                    }
                                 }
-                                AppPage.History -> Column(Modifier.fillMaxSize().padding(24.dp),
-                                    verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                                    Text("Historial", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                    HistoryCard(state, presenter, platform)
+                            } else {
+                                when (page) {
+                                    AppPage.Downloads -> DownloadsScreen(state, presenter, platform, onNavigateToQueue = { page = AppPage.Queue })
+                                    AppPage.Queue -> Column(
+                                        Modifier.fillMaxSize().padding(24.dp),
+                                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                                    ) {
+                                        Text("Cola", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        QueueCard(state, presenter, emptyFallback = true)
+                                    }
+                                    AppPage.History -> Column(
+                                        Modifier.fillMaxSize().padding(24.dp),
+                                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                                    ) {
+                                        Text("Historial", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        HistoryCard(state, presenter, platform, fileStateCache = historyFileStates)
+                                    }
+                                    AppPage.Settings -> SettingsScreen(
+                                        platform = platform,
+                                        presenter = presenter,
+                                        appTheme = appTheme,
+                                        onAppThemeSelected = { appTheme = it },
+                                        themeMode = themeMode,
+                                        onThemeSelected = { themeMode = it },
+                                    )
                                 }
-                                AppPage.Settings -> SettingsScreen(platform, presenter, themeMode) { themeMode = it }
                             }
                         }
                     }
@@ -216,13 +292,21 @@ private fun DownloadsScreen(
     presenter: LunaFetchPresenter,
     platform: PlatformBindings,
     onNavigateToQueue: () -> Unit,
+    showTitle: Boolean = true,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 860.dp
         val gutter = if (maxWidth < 600.dp) 16.dp else 24.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(gutter),
+        val paddingModifier = if (showTitle) {
+            Modifier.padding(gutter)
+        } else {
+            Modifier.padding(start = gutter, end = gutter, top = 8.dp, bottom = gutter)
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(paddingModifier),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("Descargas", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            if (showTitle) {
+                Text("Descargas", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
             if (wide) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     LinkCard(state, presenter, platform)

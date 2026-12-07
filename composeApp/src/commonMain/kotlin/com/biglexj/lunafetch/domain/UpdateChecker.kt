@@ -73,4 +73,33 @@ object UpdateChecker {
         }
         return false
     }
+
+    fun isAheadVersion(current: String, remote: String): Boolean =
+        isNewerVersion(remote, current)
+
+    fun formatUpdateStatus(
+        currentVersion: String,
+        remoteRelease: UpdateRelease?,
+        isChecking: Boolean,
+        hasChecked: Boolean,
+        isDevBuild: Boolean,
+    ): String {
+        if (isChecking) return "Buscando actualizaciones…"
+        if (isDevBuild) {
+            return when {
+                !hasChecked -> "Versión de desarrollo · v$currentVersion"
+                remoteRelease != null -> "Versión de desarrollo · publicada v${remoteRelease.version}"
+                else -> "No se pudo comprobar las actualizaciones."
+            }
+        }
+        if (!hasChecked) return "Versión instalada · v$currentVersion"
+        if (remoteRelease == null) return "No se pudo comprobar las actualizaciones."
+        return when {
+            isNewerVersion(currentVersion, remoteRelease.version) ->
+                "v${remoteRelease.version} disponible · fuente oficial"
+            isAheadVersion(currentVersion, remoteRelease.version) ->
+                "Estás en la última versión · v$currentVersion"
+            else -> "Estás en la última versión"
+        }
+    }
 }

@@ -86,4 +86,59 @@ class UpdateCheckerTest {
         assertEquals("https://github.com/biglexj/Luna---Fetch/releases/download/v1.2.0/LunaFetch-Windows-1.2.0.exe", parsed.exeDownloadUrl)
         assertEquals("https://github.com/biglexj/Luna---Fetch/releases/tag/v1.2.0", parsed.releasePageUrl)
     }
+
+    @Test
+    fun separatesDevAndPublicUpdateMessages() {
+        fun release(v: String) = UpdateRelease(version = v, downloadUrl = "", releasePageUrl = "")
+
+        assertEquals(
+            "Versión de desarrollo · v1.3.0",
+            UpdateChecker.formatUpdateStatus("1.3.0", null, isChecking = false, hasChecked = false, isDevBuild = true),
+        )
+        assertEquals(
+            "Buscando actualizaciones…",
+            UpdateChecker.formatUpdateStatus("1.3.0", null, isChecking = true, hasChecked = true, isDevBuild = true),
+        )
+        assertEquals(
+            "Versión de desarrollo · publicada v1.3.0",
+            UpdateChecker.formatUpdateStatus("1.3.0", release("1.3.0"), isChecking = false, hasChecked = true, isDevBuild = true),
+        )
+        assertEquals(
+            "Versión de desarrollo · publicada v1.2.0",
+            UpdateChecker.formatUpdateStatus("1.3.0", release("1.2.0"), isChecking = false, hasChecked = true, isDevBuild = true),
+        )
+        assertEquals(
+            "Versión de desarrollo · publicada v1.4.0",
+            UpdateChecker.formatUpdateStatus("1.3.0", release("1.4.0"), isChecking = false, hasChecked = true, isDevBuild = true),
+        )
+        assertEquals(
+            "No se pudo comprobar las actualizaciones.",
+            UpdateChecker.formatUpdateStatus("1.3.0", null, isChecking = false, hasChecked = true, isDevBuild = true),
+        )
+
+        assertEquals(
+            "Versión instalada · v1.3.0",
+            UpdateChecker.formatUpdateStatus("1.3.0", null, isChecking = false, hasChecked = false, isDevBuild = false),
+        )
+        assertEquals(
+            "Buscando actualizaciones…",
+            UpdateChecker.formatUpdateStatus("1.3.0", null, isChecking = true, hasChecked = true, isDevBuild = false),
+        )
+        assertEquals(
+            "Estás en la última versión",
+            UpdateChecker.formatUpdateStatus("1.3.0", release("1.3.0"), isChecking = false, hasChecked = true, isDevBuild = false),
+        )
+        assertEquals(
+            "Estás en la última versión · v1.3.0",
+            UpdateChecker.formatUpdateStatus("1.3.0", release("1.2.0"), isChecking = false, hasChecked = true, isDevBuild = false),
+        )
+        assertEquals(
+            "v1.4.0 disponible · fuente oficial",
+            UpdateChecker.formatUpdateStatus("1.3.0", release("1.4.0"), isChecking = false, hasChecked = true, isDevBuild = false),
+        )
+        assertEquals(
+            "No se pudo comprobar las actualizaciones.",
+            UpdateChecker.formatUpdateStatus("1.3.0", null, isChecking = false, hasChecked = true, isDevBuild = false),
+        )
+    }
 }
