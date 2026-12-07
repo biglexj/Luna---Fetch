@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Position = 0)]
     [string]$Version,
     [string]$ReleaseNotesFile = "RELEASE_MESSAGE.md",
@@ -135,6 +135,15 @@ if (Test-Path -LiteralPath $appConfigPath) {
     $appConfigContent = Get-Content -LiteralPath $appConfigPath -Raw -Encoding UTF8
     $appConfigContent = $appConfigContent -replace 'const val APP_VERSION = "[^"]+"', "const val APP_VERSION = ""$Version"""
     Set-Content -LiteralPath $appConfigPath -Value $appConfigContent -Encoding UTF8 -NoNewline
+}
+
+$packageJsonPath = Join-Path $root "package.json"
+if (Test-Path -LiteralPath $packageJsonPath) {
+    $packageContent = Get-Content -LiteralPath $packageJsonPath -Raw -Encoding UTF8
+    $updatedPackageContent = $packageContent -replace '("version"\s*:\s*)"[^"]+"', "`${1}""$Version"""
+    if ($updatedPackageContent -ne $packageContent) {
+        [System.IO.File]::WriteAllText($packageJsonPath, $updatedPackageContent, (New-Object System.Text.UTF8Encoding($false)))
+    }
 }
 
 $jdk = Get-FullJdk

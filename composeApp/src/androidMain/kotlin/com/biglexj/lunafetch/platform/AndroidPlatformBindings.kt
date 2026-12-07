@@ -63,10 +63,13 @@ class AndroidPlatformBindings(
         preferences.edit().putString("downloadTree", destination).apply()
     }
 
+    override fun isDevBuild(): Boolean =
+        (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     override fun isLocalPathAccessible(path: String): Boolean {
         if (path.isBlank()) return false
         // Si es una ruta típica de Windows (ej. D:\ o C:\), definitivamente no es local en Android
-        if (path.matches(Regex("^[a-zA-Z]:[/\\\\].*"))) return false
+        if (WINDOWS_PATH_REGEX.matches(path)) return false
         return runCatching {
             if (path.startsWith("content://")) {
                 val uri = Uri.parse(path)
@@ -81,10 +84,37 @@ class AndroidPlatformBindings(
     override fun localFileState(path: String): com.biglexj.lunafetch.domain.LocalFileState {
         if (path.isBlank()) return com.biglexj.lunafetch.domain.LocalFileState.Missing
         // Si es una ruta típica de Windows (ej. D:\ o C:\), no es local en Android.
-        if (path.matches(Regex("^[a-zA-Z]:[/\\\\].*"))) return com.biglexj.lunafetch.domain.LocalFileState.Missing
+        if (WINDOWS_PATH_REGEX.matches(path)) return com.biglexj.lunafetch.domain.LocalFileState.Missing
         return runCatching {
             if (path.startsWith("content://")) {
                 val uri = Uri.parse(path)
+                val queryResult = runCatching {
+                    appContext.contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.OpenableColumns.SIZE),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (!cursor.moveToFirst()) {
+                            com.biglexj.lunafetch.domain.LocalFileState.Missing
+                        } else {
+                            val sizeIdx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                                if (cursor.getLong(sizeIdx) <= 0L) {
+                                    com.biglexj.lunafetch.domain.LocalFileState.Empty
+                                } else {
+                                    com.biglexj.lunafetch.domain.LocalFileState.Present
+                                }
+                            } else {
+                                null
+                            }
+                        }
+                    }
+                }
+                if (queryResult.isFailure) return@runCatching com.biglexj.lunafetch.domain.LocalFileState.Missing
+                queryResult.getOrNull()?.let { return@runCatching it }
+
                 val size = runCatching {
                     appContext.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
                 }.getOrNull() ?: -1L
@@ -473,5 +503,9 @@ class AndroidPlatformBindings(
             val message = error.message?.takeIf { it.isNotBlank() } ?: "Error de red al actualizar componentes"
             Result.failure(com.biglexj.lunafetch.domain.DownloadException("No se pudo actualizar el motor: $message", error))
         }
+    }
+
+    private companion object {
+        val WINDOWS_PATH_REGEX = Regex("^[a-zA-Z]:[/\\\\].*")
     }
 }

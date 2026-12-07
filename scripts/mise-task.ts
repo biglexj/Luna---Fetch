@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { publishRelease } from "../../Scripts/releases/aurora-publisher.ts";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -24,18 +24,214 @@ function runCmdSync(cmd: string[], cwd = root): { stdout: string; stderr: string
     };
 }
 
+function readGradleVersion(): { versionName: string; versionCode: number } {
+    const props = readFileSync(join(root, "gradle.properties"), "utf-8");
+    const nameMatch = props.match(/^lunafetch\.versionName=(\d+\.\d+\.\d+)\r?$/m);
+    const codeMatch = props.match(/^lunafetch\.versionCode=(\d+)\r?$/m);
+    return {
+        versionName: nameMatch ? nameMatch[1] : readJson(join(root, "package.json")).version,
+        versionCode: codeMatch ? parseInt(codeMatch[1], 10) : 26,
+    };
+}
+
 function getVersionCode(): number {
-    try {
-        const props = readFileSync(join(root, "gradle.properties"), "utf-8");
-        const match = props.match(/^lunafetch\.versionCode=(\d+)$/m);
-        return match ? parseInt(match[1], 10) : 26;
-    } catch {
-        return 26;
+    return readGradleVersion().versionCode;
+}
+
+function parseSemver(v: string): [number, number, number] | null {
+    const match = v.trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
+    if (!match) return null;
+    return [parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3], 10)];
+}
+
+function compareSemver(a: string, b: string): number {
+    const pa = parseSemver(a);
+    const pb = parseSemver(b);
+    if (!pa || !pb) return 0;
+    for (let i = 0; i < 3; i++) {
+        if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    }
+    return 0;
+}
+
+function bumpPatch(v: string): string {
+    const parsed = parseSemver(v);
+    if (!parsed) throw new Error(`Versión SemVer inválida: ${v}`);
+    return `${parsed[0]}.${parsed[1]}.${parsed[2] + 1}`;
+}
+
+function writeProjectVersion(versionName: string, versionCode: number): void {
+    const gradlePath = join(root, "gradle.properties");
+    const gradleRaw = readFileSync(gradlePath, "utf-8");
+    const gradleNext = gradleRaw
+        .replace(/^(lunafetch\.versionName=)\d+\.\d+\.\d+(\r?)$/m, `$1${versionName}$2`)
+        .replace(/^(lunafetch\.versionCode=)\d+(\r?)$/m, `$1${versionCode}$2`);
+    if (gradleNext !== gradleRaw) {
+        writeFileSync(gradlePath, gradleNext, "utf-8");
+    }
+
+    const pkgPath = join(root, "package.json");
+    const pkgRaw = readFileSync(pkgPath, "utf-8");
+    const pkgNext = pkgRaw.replace(/("version"\s*:\s*)"[^"]+"/, `$1"${versionName}"`);
+    if (pkgNext !== pkgRaw) {
+        writeFileSync(pkgPath, pkgNext, "utf-8");
+    }
+
+    const appConfigPath = join(
+        root,
+        "composeApp",
+        "src",
+        "commonMain",
+        "kotlin",
+        "com",
+        "biglexj",
+        "lunafetch",
+        "domain",
+        "AppConfig.kt",
+    );
+    if (existsSync(appConfigPath)) {
+        const appConfigRaw = readFileSync(appConfigPath, "utf-8");
+        const appConfigNext = appConfigRaw.replace(
+            /(const val APP_VERSION\s*=\s*)"[^"]+"/,
+            `$1"${versionName}"`,
+        );
+        if (appConfigNext !== appConfigRaw) {
+            writeFileSync(appConfigPath, appConfigNext, "utf-8");
+        }
     }
 }
 
-const pkg = readJson(join(root, "package.json"));
-const appVersion = pkg.version;
+function resolveAdbContext(): {
+    adbPath: string | null;
+    onlineSerials: string[];
+    offlineSerials: string[];
+    maxInstalledCode: number;
+    maxInstalledVersion: string | null;
+} {
+    const candidates = [
+        process.env.ANDROID_HOME ? join(process.env.ANDROID_HOME, "platform-tools", "adb.exe") : null,
+        process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Android", "Sdk", "platform-tools", "adb.exe") : null,
+    ].filter((p): p is string => Boolean(p && existsSync(p)));
+
+    const adbPath = candidates[0] ?? (runCmdSync(["adb", "version"]).code === 0 ? "adb" : null);
+    if (!adbPath) {
+        return { adbPath: null, onlineSerials: [], offlineSerials: [], maxInstalledCode: 0, maxInstalledVersion: null };
+    }
+
+    const devicesRes = runCmdSync([adbPath, "devices"]);
+    if (devicesRes.code !== 0) {
+        return { adbPath, onlineSerials: [], offlineSerials: [], maxInstalledCode: 0, maxInstalledVersion: null };
+    }
+
+    const onlineSerials: string[] = [];
+    const offlineSerials: string[] = [];
+    for (const line of devicesRes.stdout.split(/\r?\n/).slice(1)) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const parts = trimmed.split(/\s+/);
+        if (parts.length < 2) continue;
+        if (parts[1] === "device") onlineSerials.push(parts[0]);
+        else if (parts[1] === "offline") offlineSerials.push(parts[0]);
+    }
+
+    let maxInstalledCode = 0;
+    let maxInstalledVersion: string | null = null;
+    for (const serial of onlineSerials) {
+        const dump = runCmdSync([adbPath, "-s", serial, "shell", "dumpsys", "package", "com.biglexj.lunafetch"]);
+        if (dump.code !== 0) continue;
+        const codeMatch = dump.stdout.match(/versionCode=(\d+)/);
+        const nameMatch = dump.stdout.match(/versionName=([^\s]+)/);
+        if (codeMatch) {
+            const code = parseInt(codeMatch[1], 10);
+            if (code > maxInstalledCode) maxInstalledCode = code;
+        }
+        if (nameMatch && parseSemver(nameMatch[1])) {
+            if (!maxInstalledVersion || compareSemver(nameMatch[1], maxInstalledVersion) > 0) {
+                maxInstalledVersion = nameMatch[1];
+            }
+        }
+    }
+
+    return { adbPath, onlineSerials, offlineSerials, maxInstalledCode, maxInstalledVersion };
+}
+
+function ensureDevVersionReady(checkAndroidDevice: boolean): {
+    versionName: string;
+    versionCode: number;
+    preferredSerial?: string;
+} {
+    const initial = readGradleVersion();
+    let versionName = initial.versionName;
+    let versionCode = initial.versionCode;
+
+    const tagsRes = runCmdSync(["git", "tag", "-l"]);
+    const existingTags = new Set(
+        tagsRes.stdout
+            .split(/\r?\n/)
+            .map((t) => t.trim())
+            .filter(Boolean),
+    );
+
+    // Regla A: Si la versión actual ya fue publicada (tag vX.Y.Z existe), avanzar un parche.
+    while (existingTags.has(`v${versionName}`)) {
+        versionName = bumpPatch(versionName);
+        versionCode += 1;
+    }
+
+    // Regla B: Si hay un dispositivo Android con un versionCode superior, evitar INSTALL_FAILED_VERSION_DOWNGRADE.
+    let preferredSerial: string | undefined;
+    if (checkAndroidDevice) {
+        const adb = resolveAdbContext();
+        if (adb.maxInstalledCode > versionCode) {
+            versionCode = adb.maxInstalledCode + 1;
+            if (
+                adb.maxInstalledVersion &&
+                parseSemver(adb.maxInstalledVersion) &&
+                compareSemver(versionName, adb.maxInstalledVersion) <= 0
+            ) {
+                versionName = bumpPatch(adb.maxInstalledVersion);
+                while (existingTags.has(`v${versionName}`)) {
+                    versionName = bumpPatch(versionName);
+                    versionCode += 1;
+                }
+            }
+        }
+        if (!process.env.ANDROID_SERIAL && adb.onlineSerials.length === 1 && adb.offlineSerials.length > 0) {
+            preferredSerial = adb.onlineSerials[0];
+        }
+    }
+
+    const pkgVersion = readJson(join(root, "package.json")).version;
+    const appConfigPath = join(
+        root,
+        "composeApp",
+        "src",
+        "commonMain",
+        "kotlin",
+        "com",
+        "biglexj",
+        "lunafetch",
+        "domain",
+        "AppConfig.kt",
+    );
+    const appConfigMatch = existsSync(appConfigPath)
+        ? readFileSync(appConfigPath, "utf-8").match(/const val APP_VERSION\s*=\s*"([^"]+)"/)
+        : null;
+    const appConfigVersion = appConfigMatch ? appConfigMatch[1] : versionName;
+
+    if (
+        versionName !== initial.versionName ||
+        versionCode !== initial.versionCode ||
+        pkgVersion !== versionName ||
+        appConfigVersion !== versionName
+    ) {
+        writeProjectVersion(versionName, versionCode);
+        console.log(`🔼 Versión sincronizada/avanzada automáticamente a v${versionName} (versionCode ${versionCode}).`);
+    }
+
+    return { versionName, versionCode, preferredSerial };
+}
+
 const appName = "Luna Fetch";
 const repository = "biglexj/Luna---Fetch";
 
@@ -62,6 +258,7 @@ Ejemplos:
 `;
 
 async function handlePublish(args: string[]): Promise<number> {
+    const appVersion = readGradleVersion().versionName;
     const isPlan = args.includes("--plan");
     const isCheck = args.includes("--check");
     const positional = args.filter((arg) => !arg.startsWith("-"));
@@ -160,12 +357,16 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
 
     if (action === "dev") {
         const isAndroid = rest.some((arg) => arg.toLowerCase() === "android");
+        const prep = !isPlan ? ensureDevVersionReady(isAndroid) : null;
         const cmd = isAndroid
             ? ["cmd", "/c", "gradlew.bat", ":composeApp:installDebug"]
             : ["cmd", "/c", "gradlew.bat", ":composeApp:run"];
         console.log(`dev ${appName} (${isAndroid ? "Android" : "Desktop"})\nDirectorio: ${root}\nComando: ${cmd.join(" ")}`);
         if (isPlan) return 0;
-        const child = Bun.spawn(cmd, { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+        const childEnv = prep?.preferredSerial
+            ? { ...process.env, ANDROID_SERIAL: prep.preferredSerial }
+            : process.env;
+        const child = Bun.spawn(cmd, { cwd: root, env: childEnv, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
         return (await child.exited) ?? 0;
     }
 
@@ -187,6 +388,7 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
 
     if (action === "build") {
         const isAndroid = rest.some((arg) => arg.toLowerCase() === "android");
+        if (!isPlan) ensureDevVersionReady(isAndroid);
         const cmd = isAndroid
             ? ["cmd", "/c", "gradlew.bat", ":composeApp:assembleRelease"]
             : ["cmd", "/c", "gradlew.bat", ":composeApp:packageExe"];
@@ -211,6 +413,7 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
     }
 
     if (action === "publish") {
+        const appVersion = readGradleVersion().versionName;
         return publishRelease({
             slug: "luna-fetch",
             appName: "Luna Fetch",

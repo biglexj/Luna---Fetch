@@ -18,10 +18,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -29,20 +32,37 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.biglexj.lunafetch.domain.HistoryPaginator
+import com.biglexj.lunafetch.domain.LocalFileState
 import com.biglexj.lunafetch.domain.LunaFetchPresenter
 import com.biglexj.lunafetch.domain.LunaFetchState
 import com.biglexj.lunafetch.domain.PlatformBindings
+import com.biglexj.lunafetch.domain.synapse.lan.SynapseDevice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+
+private val WINDOWS_PATH_REGEX = Regex("^[a-zA-Z]:[/\\\\].*")
+
+private fun isPathFromDifferentOs(path: String, deviceOs: String): Boolean =
+    (WINDOWS_PATH_REGEX.matches(path) && deviceOs == "android") ||
+        (path.startsWith("content://") && deviceOs != "android")
 
 @Composable
 fun HistoryCard(
     state: LunaFetchState,
     presenter: LunaFetchPresenter,
     platform: PlatformBindings,
+    compact: Boolean = false,
+    fileStateCache: SnapshotStateMap<String, LocalFileState> = remember(platform) { mutableStateMapOf() },
 ) {
     if (state.history.isEmpty()) {
         LunaCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Historial de descargas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
+            if (!compact) {
+                Text("Historial de descargas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+            }
             Text(
                 "Aún no hay descargas en el historial.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -66,13 +86,43 @@ fun HistoryCard(
         val currentPage = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         val pageItems = HistoryPaginator.itemsForPage(state.history, currentPage, dynamicPageSize)
 
+        val pageCheckKey = pageItems.map { Triple(it.id, it.path, it.timestampMs) }
+        LaunchedEffect(pageCheckKey, platform) {
+            val paths = pageItems
+                .asSequence()
+                .map { it.path }
+                .filter { it.isNotBlank() && !isPathFromDifferentOs(it, platform.deviceOs) }
+                .distinct()
+                .toList()
+            if (paths.isNotEmpty()) {
+                val resolved = withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        paths.map { path -> async { path to platform.localFileState(path) } }.awaitAll()
+                    }
+                }
+                for ((path, stateValue) in resolved) {
+                    if (fileStateCache[path] != stateValue) {
+                        fileStateCache[path] = stateValue
+                    }
+                }
+            }
+        }
+
         LunaCard(modifier = Modifier.fillMaxSize(), fillHeight = true) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Historial de descargas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (compact) {
+                    Text(
+                        "${state.history.size} descargas",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text("Historial de descargas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
                 TextButton(onClick = presenter::clearHistory) {
                     Text("Limpiar todo", style = MaterialTheme.typography.bodySmall)
                 }
@@ -86,7 +136,8 @@ fun HistoryCard(
                     pageItems.forEach { item ->
                         HistoryRow(
                             item = item,
-                            state = state,
+                            discoveredPeers = state.discoveredPeers,
+                            cachedFileState = fileStateCache[item.path],
                             presenter = presenter,
                             platform = platform,
                         )
@@ -106,7 +157,8 @@ fun HistoryCard(
                             Text("‹ Anterior")
                         }
                         Text(
-                            "Página ${currentPage + 1} de $pageCount · ${state.history.size} descargas",
+                            if (compact) "${currentPage + 1} / $pageCount"
+                            else "Página ${currentPage + 1} de $pageCount · ${state.history.size} descargas",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -126,25 +178,31 @@ fun HistoryCard(
 @Composable
 private fun HistoryRow(
     item: com.biglexj.lunafetch.domain.DownloadHistoryItem,
-    state: LunaFetchState,
+    discoveredPeers: List<SynapseDevice>,
+    cachedFileState: LocalFileState?,
     presenter: LunaFetchPresenter,
     platform: PlatformBindings,
     modifier: Modifier = Modifier,
 ) {
-    val fileState = platform.localFileState(item.path)
-    val isLocal = fileState != com.biglexj.lunafetch.domain.LocalFileState.Missing
-    val isDamaged = fileState == com.biglexj.lunafetch.domain.LocalFileState.Empty
-    val isWindowsPath = item.path.matches(Regex("^[a-zA-Z]:[/\\\\].*"))
+    val isWindowsPath = WINDOWS_PATH_REGEX.matches(item.path)
     val isAndroidContent = item.path.startsWith("content://")
+    val isDifferentOsPath = (isWindowsPath && platform.deviceOs == "android") ||
+        (isAndroidContent && platform.deviceOs != "android")
+    val fileState = when {
+        item.path.isBlank() || isDifferentOsPath -> LocalFileState.Missing
+        cachedFileState != null -> cachedFileState
+        else -> LocalFileState.Present
+    }
+    val isLocal = fileState != LocalFileState.Missing
+    val isDamaged = fileState == LocalFileState.Empty
     val isFromOtherDevice = (item.originDevice.isNotBlank() && !item.originDevice.equals(platform.deviceName, ignoreCase = true)) ||
-        (!isLocal && isWindowsPath && platform.deviceOs == "android") ||
-        (!isLocal && isAndroidContent && platform.deviceOs != "android")
+        (!isLocal && isDifferentOsPath)
     val deviceLabel = if (item.originDevice.isNotBlank() && !item.originDevice.equals(platform.deviceName, ignoreCase = true)) {
         item.originDevice
     } else if (isWindowsPath && platform.deviceOs == "android") {
-        state.discoveredPeers.firstOrNull { it.os.contains("win", ignoreCase = true) || it.type == "desktop" }?.name ?: "biglexj"
+        discoveredPeers.firstOrNull { it.os.contains("win", ignoreCase = true) || it.type == "desktop" }?.name ?: "biglexj"
     } else if (isAndroidContent && platform.deviceOs != "android") {
-        state.discoveredPeers.firstOrNull { it.os.contains("android", ignoreCase = true) || it.type == "mobile" }?.name ?: "Móvil"
+        discoveredPeers.firstOrNull { it.os.contains("android", ignoreCase = true) || it.type == "mobile" }?.name ?: "Móvil"
     } else {
         item.originDevice.ifBlank { platform.deviceName }
     }

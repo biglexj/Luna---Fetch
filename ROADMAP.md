@@ -45,6 +45,12 @@ Plan de trabajo, objetivos de producto y hoja de ruta estratégica del proyecto.
 
 ## 🟢 Completado
 
+- [x] **v1.3.1** — 2026-12-06
+  - Navegación móvil optimizada: barra inferior de 3 pestañas (Descargas, Cola, Historial) y menú superior derecho (`⋮`) con accesos separados a Ajustes, Synapse y Acerca de.
+  - Carga instantánea del historial mediante comprobación asíncrona de archivos en segundo plano, caché por sesión y consultas SAF ligeras en Android.
+  - Selector de tema **Aurora** y **Clásico**, mejoras de restauración de ventana en escritorio y renovación visual de la pantalla de aplicaciones abiertas del instalador Windows.
+  - Ajustes visuales en tarjetas móviles y placeholder general en el campo de enlace.
+
 - [x] **v1.3.0** — 2026-11-08
   - Rediseño de navegación con NavigationRail adaptable conforme a Material 3 Expressive y diálogo de Ajustes integrado en pantalla completa (General, Sincronización Synapse y Acerca de).
   - Empaquetado nativo para Windows con instalador Inno Setup (Biglex Modern UI 2.0), instalación por usuario sin requerir elevación en `%LOCALAPPDATA%\Programs\LunaFetch` y soporte de esquinas redondeadas y temas claro/oscuro.

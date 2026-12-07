@@ -21,6 +21,11 @@ import kotlinx.coroutines.isActive
 
 enum class ThemeMode { System, Light, Dark }
 
+enum class AppTheme(val label: String) {
+    Aurora("Aurora"),
+    Classic("Clásico"),
+}
+
 /** Tema efectivo en pantalla (claro u oscuro) para que la UI pueda reflejarlo. */
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
@@ -90,6 +95,68 @@ private val LunaDarkColors = darkColorScheme(
     inverseOnSurface = Color(0xFFE1E8E6),
 )
 
+private val LunaClassicLightColors = lightColorScheme(
+    primary = Color(0xFF4F46E5),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE0E7FF),
+    onPrimaryContainer = Color(0xFF1E1B4B),
+    secondary = Color(0xFF0284C7),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE0F2FE),
+    onSecondaryContainer = Color(0xFF0C4A6E),
+    tertiary = Color(0xFF0EA5E9),
+    tertiaryContainer = Color(0xFFE0F2FE),
+    onTertiaryContainer = Color(0xFF082F49),
+    background = Color(0xFFF8FAFF),
+    onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFEEF2FF),
+    onSurfaceVariant = Color(0xFF475569),
+    surfaceTint = Color.Transparent,
+    outline = Color(0xFF94A3B8),
+    outlineVariant = Color(0xFFCBD5E1),
+    surfaceBright = Color(0xFFF8FAFF),
+    surfaceDim = Color(0xFFE2E8F0),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF1F5FE),
+    surfaceContainer = Color(0xFFE8EEFC),
+    surfaceContainerHigh = Color(0xFFDFE7F9),
+    surfaceContainerHighest = Color(0xFFD5DFF5),
+)
+
+private val LunaClassicDarkColors = darkColorScheme(
+    primary = Color(0xFF818CF8),
+    onPrimary = Color(0xFF1E1B4B),
+    primaryContainer = Color(0xFF312E81),
+    onPrimaryContainer = Color(0xFFE0E7FF),
+    secondary = Color(0xFF38BDF8),
+    onSecondary = Color(0xFF082F49),
+    secondaryContainer = Color(0xFF1E293B),
+    onSecondaryContainer = Color(0xFFBAE6FD),
+    tertiary = Color(0xFF38BDF8),
+    tertiaryContainer = Color(0xFF0C4A6E),
+    onTertiaryContainer = Color(0xFFE0F2FE),
+    background = Color(0xFF0B0F19),
+    onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF111726),
+    onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF1E293B),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    surfaceTint = Color.Transparent,
+    outline = Color(0xFF475569),
+    outlineVariant = Color(0xFF283548),
+    surfaceBright = Color(0xFF283548),
+    surfaceDim = Color(0xFF0B0F19),
+    surfaceContainerLowest = Color(0xFF070A12),
+    surfaceContainerLow = Color(0xFF131A2B),
+    surfaceContainer = Color(0xFF182238),
+    surfaceContainerHigh = Color(0xFF1F2C48),
+    surfaceContainerHighest = Color(0xFF273658),
+    inverseSurface = Color(0xFF273658),
+    inverseOnSurface = Color(0xFFF1F5F9),
+)
+
 private val LunaShapes = Shapes(
     extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
     small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
@@ -123,6 +190,7 @@ fun rememberDynamicSystemInDarkTheme(): Boolean {
 @Composable
 fun LunaFetchTheme(
     mode: ThemeMode,
+    appTheme: AppTheme = AppTheme.Aurora,
     content: @Composable () -> Unit,
 ) {
     val systemInDark = rememberDynamicSystemInDarkTheme()
@@ -131,7 +199,10 @@ fun LunaFetchTheme(
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
-    val colors = platformDynamicColorScheme(dark) ?: if (dark) LunaDarkColors else LunaLightColors
+    val colors = when (appTheme) {
+        AppTheme.Aurora -> platformDynamicColorScheme(dark) ?: if (dark) LunaDarkColors else LunaLightColors
+        AppTheme.Classic -> if (dark) LunaClassicDarkColors else LunaClassicLightColors
+    }
     CompositionLocalProvider(LocalIsDarkTheme provides dark) {
         MaterialTheme(colorScheme = colors, shapes = LunaShapes, content = content)
     }

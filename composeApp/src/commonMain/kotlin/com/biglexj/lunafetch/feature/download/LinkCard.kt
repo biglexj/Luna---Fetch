@@ -67,7 +67,7 @@ fun LinkCard(
             placeholder = if (!isFocused) {
                 {
                     Text(
-                        "Pega acá cualquier URL (YouTube, +18, TikTok, Vimeo, música...)",
+                        "Pega tu URL",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),

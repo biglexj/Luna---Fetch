@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -111,18 +114,22 @@ fun QueueSummaryCard(
  * Historial (sin scroll interno: el número de filas por página se adapta
  * a la altura disponible en la ventana).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QueueCard(
     state: LunaFetchState,
     presenter: LunaFetchPresenter,
     emptyFallback: Boolean = false,
+    compact: Boolean = false,
 ) {
     val queue = state.queue
     if (queue.isEmpty()) {
         if (!emptyFallback) return
         LunaCard(modifier = Modifier.fillMaxSize(), fillHeight = true) {
-            Text("Cola de descargas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
+            if (!compact) {
+                Text("Cola de descargas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+            }
             Text(
                 "No hay descargas en cola.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -140,7 +147,11 @@ fun QueueCard(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val running = queue.firstOrNull { it.status == QueueItemStatus.Running }
-        val headerHeight = if (running != null) 58.dp else 40.dp
+        val headerHeight = if (compact) {
+            if (running != null) 64.dp else 44.dp
+        } else {
+            if (running != null) 58.dp else 40.dp
+        }
         val footerHeight = 40.dp
         val cardPadding = 40.dp
         val availableForRows = maxHeight - headerHeight - footerHeight - cardPadding
@@ -156,45 +167,80 @@ fun QueueCard(
         val pending = queue.count { it.status == QueueItemStatus.Pending }
 
         LunaCard(modifier = Modifier.fillMaxSize(), fillHeight = true) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+            if (compact) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        "Cola de descargas",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (pending > 0) {
+                    Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = if (pending > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (pending > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
                             Text(
-                                text = "$pending en espera",
+                                text = if (pending > 0) "$pending en espera" else "${queue.size} en cola",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
                     }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (queue.any { it.isFinished }) {
-                        TextButton(onClick = presenter::clearFinishedQueueItems) {
-                            Text("Limpiar terminados", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (queue.any { it.isFinished }) {
+                            TextButton(onClick = presenter::clearFinishedQueueItems) {
+                                Text("Limpiar terminados", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (pending > 0) {
+                            TextButton(onClick = presenter::clearPendingQueueItems) {
+                                Text("Vaciar cola", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
-                    if (pending > 0) {
-                        TextButton(onClick = presenter::clearPendingQueueItems) {
-                            Text("Vaciar cola", style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "Cola de descargas",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (pending > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ) {
+                                Text(
+                                    text = "$pending en espera",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (queue.any { it.isFinished }) {
+                            TextButton(onClick = presenter::clearFinishedQueueItems) {
+                                Text("Limpiar terminados", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (pending > 0) {
+                            TextButton(onClick = presenter::clearPendingQueueItems) {
+                                Text("Vaciar cola", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
@@ -234,7 +280,8 @@ fun QueueCard(
                             Text("‹ Anterior")
                         }
                         Text(
-                            "Página ${currentPage + 1} de $pageCount · ${displayQueue.size} en cola",
+                            if (compact) "${currentPage + 1} / $pageCount"
+                            else "Página ${currentPage + 1} de $pageCount · ${displayQueue.size} en cola",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
